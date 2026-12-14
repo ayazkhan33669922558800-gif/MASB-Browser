@@ -1,2 +1,7 @@
-# MASB-Browser
-MASB Browser — A next-generation Android web browser with a custom interface, fast browsing experience, and unique MASB design.
+# MASB Browser
+
+An Android browser using Android System WebView, with MASB's cosmic interface and the supplied launcher artwork.
+
+## Download
+
+Download the latest APK from the [GitHub Releases page](https://github.com/ayazkhan33669922558800-gif/MASB-Browser/releases).

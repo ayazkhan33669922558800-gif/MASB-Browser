@@ -1,0 +1,96 @@
+import org.gradle.api.tasks.Exec
+
+def sdkDir = "/usr/lib/android-sdk"
+def platformDir = "${sdkDir}/platforms/android-23"
+def buildToolsDir = "${sdkDir}/build-tools/debian"
+def androidJar = "${platformDir}/android.jar"
+def aapt = "${buildToolsDir}/aapt"
+def dx = "${buildToolsDir}/dx"
+def zipalign = "${buildToolsDir}/zipalign"
+def apksigner = "${buildToolsDir}/apksigner"
+def manifest = file("src/main/AndroidManifest.xml")
+def outputDir = file("build/outputs/apk/debug")
+def classesDir = file("build/classes")
+def generatedDir = file("build/generated")
+def keystore = file("build/debug.keystore")
+
+tasks.register("assembleDebug") {
+    doLast {
+        outputDir.mkdirs()
+        classesDir.mkdirs()
+        generatedDir.mkdirs()
+        delete classesDir
+        classesDir.mkdirs()
+
+        exec {
+            commandLine aapt, "package", "-m",
+                "-J", generatedDir.absolutePath,
+                "-M", manifest.absolutePath,
+                "-S", file("src/main/res").absolutePath,
+                "-I", androidJar
+        }
+
+        def javaFiles = fileTree("src/main/java") { include "**/*.java" } +
+            fileTree(generatedDir) { include "**/*.java" }
+        def javacArgs = [
+            "javac", "-source", "1.8", "-target", "1.8",
+            "-d", classesDir.absolutePath,
+            "-classpath", androidJar
+        ] + javaFiles.collect { it.absolutePath }
+        exec { commandLine javacArgs }
+
+        def dexDir = file("build/dex")
+        dexDir.mkdirs()
+        delete dexDir
+        dexDir.mkdirs()
+        exec {
+            commandLine dx, "--dex", "--output=${dexDir.absolutePath}/classes.dex",
+                classesDir.absolutePath
+        }
+
+        def unsigned = file("build/app-unsigned.apk")
+        exec {
+            commandLine aapt, "package", "-f",
+                "-M", manifest.absolutePath,
+                "-S", file("src/main/res").absolutePath,
+                "-A", file("src/main/assets").absolutePath,
+                "-I", androidJar,
+                "-F", unsigned.absolutePath
+        }
+        exec {
+            workingDir dexDir
+            commandLine aapt, "add", unsigned.absolutePath, "classes.dex"
+        }
+
+        def aligned = file("build/app-unsigned-aligned.apk")
+        delete aligned
+        exec {
+            commandLine zipalign, "-f", "-p", "4", unsigned.absolutePath, aligned.absolutePath
+        }
+
+        if (!keystore.exists()) {
+            exec {
+                commandLine "keytool", "-genkeypair", "-v",
+                    "-keystore", keystore.absolutePath,
+                    "-storepass", "android",
+                    "-keypass", "android",
+                    "-alias", "androiddebugkey",
+                    "-keyalg", "RSA",
+                    "-keysize", "2048",
+                    "-validity", "10000",
+                    "-dname", "CN=Android Debug,O=Android,C=US"
+            }
+        }
+
+        def apk = new File(outputDir, "app-debug.apk")
+        delete apk
+        exec {
+            commandLine apksigner, "sign",
+                "--ks", keystore.absolutePath,
+                "--ks-pass", "pass:android",
+                "--key-pass", "pass:android",
+                "--out", apk.absolutePath,
+                aligned.absolutePath
+        }
+    }
+}
