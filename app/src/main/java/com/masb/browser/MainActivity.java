@@ -94,6 +94,12 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setLoadsImagesAutomatically(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setUseWideViewPort(true);
+settings.setLoadWithOverviewMode(false);
+settings.setTextZoom(100);
+settings.setSupportZoom(false);
+settings.setBuiltInZoomControls(false);
+settings.setDisplayZoomControls(false);
         webView.addJavascriptInterface(new MasbHomeBridge(), "MASB");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
