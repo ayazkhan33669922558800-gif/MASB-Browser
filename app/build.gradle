@@ -46,3 +46,60 @@ tasks.register("assembleDebug") {
 
         def javaFiles = fileTree("src/main/java") {
   
+       def javacArgs = [
+            "javac",
+            "-source", "1.8",
+            "-target", "1.8",
+            "-bootclasspath", androidJar,
+            "-d", classesDir.absolutePath
+        ]
+
+        javacArgs.addAll(javaFiles.files.collect {
+            it.absolutePath
+        })
+
+        project.exec {
+            commandLine javacArgs
+        }
+
+        project.exec {
+            commandLine dx, "--dex",
+                "--output=${dexFile.absolutePath}",
+                classesDir.absolutePath
+        }
+
+        def packageArgs = [
+            aapt, "package", "-f",
+            "-M", manifest.absolutePath,
+            "-S", file("src/main/res").absolutePath,
+            "-I", androidJar,
+            "-F", unsignedApk.absolutePath
+        ]
+
+        if (file("src/main/assets").exists()) {
+            packageArgs.addAll([
+                "-A", file("src/main/assets").absolutePath
+            ])
+        }
+
+        project.exec {
+            commandLine packageArgs
+        }
+
+        project.exec {
+            workingDir file("build")
+            commandLine aapt, "add",
+                unsignedApk.absolutePath, "classes.dex"
+        }
+
+        project.exec {
+            commandLine zipalign, "-f", "4",
+                unsignedApk.absolutePath,
+                unalignedApk.absolutePath
+        }
+
+        if (!keystore.exists()) {
+            project.exec {
+                commandLine "keytool", "-genkeypair",
+                    "-keystore", keystore.absolutePath,
+        
