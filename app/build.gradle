@@ -18,15 +18,22 @@ def outputDir = file("build/outputs/apk/debug")
 def classesDir = file("build/classes")
 def generatedDir = file("build/generated")
 def keystore = file("build/debug.keystore")
+def dexFile = file("build/classes.dex")
+def unsignedApk = file("build/unsigned.apk")
+def unalignedApk = file("build/unaligned.apk")
+def finalApk = file("build/outputs/apk/debug/app-debug.apk")
 
 tasks.register("assembleDebug") {
     doLast {
-        outputDir.mkdirs()
-
         delete classesDir
-        classesDir.mkdirs()
-
         delete generatedDir
+        delete dexFile
+        delete unsignedApk
+        delete unalignedApk
+        delete finalApk
+
+        outputDir.mkdirs()
+        classesDir.mkdirs()
         generatedDir.mkdirs()
 
         project.exec {
@@ -37,16 +44,5 @@ tasks.register("assembleDebug") {
                 "-I", androidJar
         }
 
-        def javaFiles =
-            fileTree("src/main/java") {
-                include "**/*.java"
-            } +
-            fileTree(generatedDir) {
-                include "**/*.java"
-            }
-
-        def javacArgs = [
-            "javac",
-            "-source", "1.8",
-            "-target", "1.8",
-            "-d", classesDir.absolute
+        def javaFiles = fileTree("src/main/java") {
+  
