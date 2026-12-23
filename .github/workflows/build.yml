@@ -1,3 +1,4 @@
+
 name: Build MASB Browser APK
 
 on:
@@ -5,7 +6,7 @@ on:
   push:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -21,19 +22,25 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
       - name: Install Android SDK tools
         run: |
-          yes | sdkmanager --licenses
+          yes | sdkmanager --licenses || true
           sdkmanager "platforms;android-23" "build-tools;28.0.3"
 
       - name: Build MASB Browser APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: sh gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MASB-Browser-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
