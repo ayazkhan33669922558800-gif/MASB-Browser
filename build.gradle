@@ -1,3 +1,87 @@
-task assembleDebug {
-    dependsOn ":app:assembleDebug"
+def sdkDir = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+if (!sdkDir) {
+    throw new GradleException("Android SDK path not found")
+}
+def platformDir = "${sdkDir}/platforms/android-23"
+def toolsDir = "${sdkDir}/build-tools/28.0.3"
+def androidJar = "${platformDir}/android.jar"
+def aapt = "${toolsDir}/aapt"
+def dx = "${toolsDir}/dx"
+def zipalign = "${toolsDir}/zipalign"
+def apksigner = "${toolsDir}/apksigner"
+def manifest = file("src/main/AndroidManifest.xml")
+def outputDir = file("build/outputs/apk/debug")
+def classesDir = file("build/classes")
+def generatedDir = file("build/generated")
+def keystore = file("build/debug.keystore")
+def dexFile = file("build/classes.dex")
+def unsignedApk = file("build/unsigned.apk")
+def alignedApk = file("build/aligned.apk")
+def finalApk = file("build/outputs/apk/debug/app-debug.apk")
+
+tasks.register("assembleDebug") {
+    doLast {
+        delete classesDir, generatedDir, dexFile, unsignedApk, alignedApk, finalApk
+        outputDir.mkdirs()
+        classesDir.mkdirs()
+        generatedDir.mkdirs()
+        project.exec {
+            commandLine aapt, "package", "-m",
+                "-J", generatedDir.absolutePath,
+                "-M", manifest.absolutePath,
+                "-S", file("src/main/res").absolutePath,
+                "-I", androidJar
+        }
+        def javaFiles = fileTree("src/main/java") {
+            include "**/*.java"
+        } + fileTree(generatedDir) {
+            include "**/*.java"
+        }
+        def javacArgs = [
+            "javac", "-source", "1.8", "-target", "1.8",
+            "-bootclasspath", androidJar, "-d", classesDir.absolutePath
+        ]
+        javacArgs.addAll(javaFiles.files.collect { it.absolutePath })
+        project.exec {
+            commandLine javacArgs
+        }
+        project.exec {
+            commandLine dx, "--dex", "--output=${dexFile.absolutePath}", classesDir.absolutePath
+        }
+        def packageArgs = [
+            aapt, "package", "-f", "-M", manifest.absolutePath,
+            "-S", file("src/main/res").absolutePath,
+            "-I", androidJar, "-F", unsignedApk.absolutePath
+        ]
+        if (file("src/main/assets").exists()) {
+            packageArgs.addAll(["-A", file("src/main/assets").absolutePath])
+        }
+        project.exec {
+            commandLine packageArgs
+        }
+        project.exec {
+            workingDir file("build")
+            commandLine aapt, "add", unsignedApk.absolutePath, "classes.dex"
+        }
+        project.exec {
+            commandLine zipalign, "-f", "4", unsignedApk.absolutePath, alignedApk.absolutePath
+        }
+        if (!keystore.exists()) {
+            project.exec {
+                commandLine "keytool", "-genkeypair", "-keystore", keystore.absolutePath,
+                    "-storepass", "android", "-keypass", "android",
+                    "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048",
+                    "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US"
+            }
+        }
+        project.exec {
+            commandLine apksigner, "sign", "--ks", keystore.absolutePath,
+                "--ks-key-alias", "androiddebugkey", "--ks-pass", "pass:android",
+                "--key-pass", "pass:android", "--out", finalApk.absolutePath, alignedApk.absolutePath
+        }
+        project.exec {
+            commandLine apksigner, "verify", finalApk.absolutePath
+        }
+        println "APK created: ${finalApk.absolutePath}"
+    }
 }
