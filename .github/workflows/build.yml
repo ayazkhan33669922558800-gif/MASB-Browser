@@ -1,4 +1,7 @@
-
+- name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
 name: Build MASB Browser APK
 
 on:
